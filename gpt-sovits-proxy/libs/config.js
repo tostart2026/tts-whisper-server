@@ -29,10 +29,6 @@ export function getCommonServiceTimeoutMs() {
   return envNum("COMMON_SERVICE_TIMEOUT", 10) * 1000;
 }
 
-export function getRedisUrl() {
-  return envStr("REDIS_URL") || "redis://192.168.168.33:6379";
-}
-
 export function getVoiceScheme() {
   return envStr("VOICE_SCHEME") || "http";
 }

@@ -2,22 +2,13 @@ import http from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AUTH_LOCK_SECONDS,
-  clearAuthFailures,
-  clientIp,
-  getLockSeconds,
-  registerAuthFailure,
-} from "./libs/auth-guard.js";
-import {
   getCommonServiceUrl,
   getProxyHost,
   getProxyPort,
-  getRedisUrl,
   getVoiceHost,
   getVoicePortFallback,
   getVoiceScheme,
 } from "./libs/config.js";
-import { closeRedis, connectRedis, isRedisReady } from "./libs/redis.js";
 import { checkCommonService, getUserVoiceDocs, verifyToken } from "./libs/common-client.js";
 import { VoiceError, buildVoiceRequest, callVoice } from "./libs/voice-service.js";
 
@@ -130,15 +121,6 @@ function sendApiError(res, message, status = 400) {
   sendJson(res, status, { success: false, error: message });
 }
 
-function sendTooMany(res, retryAfter) {
-  sendJson(
-    res,
-    429,
-    { success: false, error: `尝试次数过多，请 ${retryAfter} 秒后再试` },
-    { "Retry-After": String(retryAfter) },
-  );
-}
-
 async function handleHealth(res) {
   const commonServiceReady = await checkCommonService();
   sendJson(res, 200, {
@@ -146,28 +128,7 @@ async function handleHealth(res) {
     service: "gpt-sovits-proxy",
     common_service: commonServiceReady ? "ok" : "down",
     common_service_url: getCommonServiceUrl(),
-    redis: isRedisReady(),
   });
-}
-
-async function resolveUser(req, res, token) {
-  const ip = clientIp(req);
-  const lockedSeconds = await getLockSeconds(ip);
-  if (lockedSeconds > 0) {
-    sendTooMany(res, lockedSeconds);
-    return null;
-  }
-  const user = await verifyToken(token);
-  if (!user) {
-    const locked = await registerAuthFailure(ip);
-    if (locked) {
-      sendTooMany(res, AUTH_LOCK_SECONDS);
-      return null;
-    }
-    return undefined;
-  }
-  await clearAuthFailures(ip);
-  return user;
 }
 
 async function handleGptsovit(req, res) {
@@ -193,14 +154,13 @@ async function handleGptsovit(req, res) {
 
   let user;
   try {
-    user = await resolveUser(req, res, token);
+    user = await verifyToken(token);
   } catch (error) {
     log("warn", `gptsovit auth error=${error?.message ?? error}`);
     sendMessage(res, error?.status ?? 502, error?.message ?? String(error));
     return;
   }
-  if (user === null) return;
-  if (user === undefined) {
+  if (!user) {
     sendMessage(res, 401, "token 无效、已停用或无应用权限");
     return;
   }
@@ -281,13 +241,6 @@ async function handleVoiceAddress(req, res) {
     return;
   }
 
-  const ip = clientIp(req);
-  const lockedSeconds = await getLockSeconds(ip);
-  if (lockedSeconds > 0) {
-    sendTooMany(res, lockedSeconds);
-    return;
-  }
-
   let user;
   try {
     user = await verifyToken(token);
@@ -296,15 +249,9 @@ async function handleVoiceAddress(req, res) {
     return;
   }
   if (!user) {
-    const locked = await registerAuthFailure(ip);
-    if (locked) {
-      sendTooMany(res, AUTH_LOCK_SECONDS);
-      return;
-    }
     sendApiError(res, "token 无效、已停用或无应用权限", 401);
     return;
   }
-  await clearAuthFailures(ip);
 
   let docs;
   try {
@@ -401,16 +348,12 @@ async function bootstrap() {
   console.log("Starting Digital Man voice proxy (Node.js)");
   console.log(`  Listen:     ${host}:${port}`);
   console.log(`  Common:     ${getCommonServiceUrl()}`);
-  console.log(`  Redis:      ${getRedisUrl()}`);
   console.log(
     `  Voice:      ${getVoiceScheme()}://${getVoiceHost()}:{TtsBaseUrl|${getVoicePortFallback()}}`,
   );
 
   const commonServiceReady = await checkCommonService();
   console.log(commonServiceReady ? "公共服务就绪" : "公共服务暂不可用（将在请求时重试）");
-
-  const redisOk = await connectRedis();
-  console.log(redisOk ? "Redis 就绪（token 限流启用）" : "Redis 不可用，token 限流 fail-open");
 
   server.listen(port, host, () => {
     console.log(`✅ 服务就绪，监听 ${host}:${port}`);
@@ -421,7 +364,6 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
-  await closeRedis();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 }

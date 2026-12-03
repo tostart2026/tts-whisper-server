@@ -9,8 +9,5 @@
   },
   "scripts": {
     "start": "node server.js"
-  },
-  "dependencies": {
-    "redis": "^6.2.1"
   }
 }

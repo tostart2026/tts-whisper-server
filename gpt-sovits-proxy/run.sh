@@ -17,7 +17,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 export COMMON_SERVICE_URL="${COMMON_SERVICE_URL:-https://ai.ylb.cloud/common}"
 export COMMON_SERVICE_TIMEOUT="${COMMON_SERVICE_TIMEOUT:-10}"
-export REDIS_URL="${REDIS_URL:-redis://192.168.168.33:6379}"
 export VOICE_SCHEME="${VOICE_SCHEME:-http}"
 export VOICE_HOST="${VOICE_HOST:-192.168.168.33}"
 export VOICE_PORT="${VOICE_PORT:-33002}"
@@ -46,7 +45,6 @@ run_worker() {
     log "Starting Digital Man voice proxy (Node.js)"
     log "  Listen:   ${DIGITALMAN_PROXY_HOST}:${DIGITALMAN_PROXY_PORT}"
     log "  Common:   $COMMON_SERVICE_URL"
-    log "  Redis:    $REDIS_URL"
     log "  Voice:    ${VOICE_SCHEME}://${VOICE_HOST}:{TtsBaseUrl|${VOICE_PORT}}"
     exec "$NODE_BIN" "$HERE/server.js"
 }

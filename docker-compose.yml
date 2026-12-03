@@ -67,18 +67,6 @@ services:
     networks:
       - tts-net
 
-  # ---------- KeyDB (Redis 兼容缓存) ----------
-  keydb:
-    image: docker.1ms.run/eqalpha/keydb:alpine
-    container_name: tts-whisper-keydb
-    restart: always
-    dns: *default-dns
-    command: keydb-server /etc/keydb/keydb.conf --appendonly yes
-    volumes:
-      - ./data/redis:/data
-    networks:
-      - tts-net
-
   # ---------- 数字人声音代理 (Node.js) ----------
   gpt-sovits-proxy:
     build:
@@ -90,7 +78,6 @@ services:
     environment:
       COMMON_SERVICE_URL: ${COMMON_SERVICE_URL:-https://ai.ylb.cloud/common}
       COMMON_SERVICE_TIMEOUT: ${COMMON_SERVICE_TIMEOUT:-10}
-      REDIS_URL: ${REDIS_URL:-redis://keydb:6379}
       VOICE_SCHEME: ${VOICE_SCHEME:-http}
       VOICE_HOST: ${VOICE_HOST:-192.168.168.60}
       VOICE_PORT: ${VOICE_PORT:-33002}
@@ -126,7 +113,8 @@ services:
 
   # FunASR 本地语音识别服务
   funasr:
-    image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-cpu-0.4.7
+    #image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-cpu-0.4.7
+    image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-gpu-0.2.1
     container_name: funasr-server
     restart: unless-stopped
     dns: *default-dns
