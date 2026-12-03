@@ -5,8 +5,6 @@ import {
   getCommonServiceUrl,
   getProxyHost,
   getProxyPort,
-  getVoiceHost,
-  getVoicePortFallback,
   getVoiceScheme,
 } from "./libs/config.js";
 import { checkCommonService, getUserVoiceDocs, verifyToken } from "./libs/common-client.js";
@@ -348,9 +346,7 @@ async function bootstrap() {
   console.log("Starting Digital Man voice proxy (Node.js)");
   console.log(`  Listen:     ${host}:${port}`);
   console.log(`  Common:     ${getCommonServiceUrl()}`);
-  console.log(
-    `  Voice:      ${getVoiceScheme()}://${getVoiceHost()}:{TtsBaseUrl|${getVoicePortFallback()}}`,
-  );
+  console.log(`  Voice:      ${getVoiceScheme()}://{TtsBaseUrl}`);
 
   const commonServiceReady = await checkCommonService();
   console.log(commonServiceReady ? "公共服务就绪" : "公共服务暂不可用（将在请求时重试）");

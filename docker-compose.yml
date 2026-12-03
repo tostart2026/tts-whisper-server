@@ -79,10 +79,7 @@ services:
       COMMON_SERVICE_URL: ${COMMON_SERVICE_URL:-https://ai.ylb.cloud/common}
       COMMON_SERVICE_TIMEOUT: ${COMMON_SERVICE_TIMEOUT:-10}
       VOICE_SCHEME: ${VOICE_SCHEME:-http}
-      VOICE_HOST: ${VOICE_HOST:-192.168.168.60}
-      VOICE_PORT: ${VOICE_PORT:-33002}
       VOICE_TTS_PATH: ${VOICE_TTS_PATH:-/tts}
-      TRUST_PROXY: ${TRUST_PROXY:-true}
       DIGITALMAN_PROXY_HOST: 0.0.0.0
       DIGITALMAN_PROXY_PORT: 8883
       DIGITALMAN_TIMEOUT: ${DIGITALMAN_TIMEOUT:-600}
@@ -113,8 +110,8 @@ services:
 
   # FunASR 本地语音识别服务
   funasr:
-    #image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-cpu-0.4.7
-    image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-gpu-0.2.1
+    image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-cpu-0.4.7
+      #image: registry.cn-hangzhou.aliyuncs.com/funasr_repo/funasr:funasr-runtime-sdk-gpu-0.2.1
     container_name: funasr-server
     restart: unless-stopped
     dns: *default-dns

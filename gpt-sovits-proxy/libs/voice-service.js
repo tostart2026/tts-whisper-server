@@ -1,7 +1,5 @@
 import {
   getRequestTimeoutMs,
-  getVoiceHost,
-  getVoicePortFallback,
   getVoiceScheme,
   getVoiceTtsPath,
 } from "./config.js";
@@ -14,16 +12,9 @@ export class VoiceError extends Error {
   }
 }
 
-function toPort(value) {
-  const parsed = typeof value === "number" ? value : Number(String(value ?? "").trim());
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : getVoicePortFallback();
-}
-
 export function voiceBase(doc) {
   const raw = String(doc.TtsBaseUrl ?? doc.TtsServerUrl ?? "").trim();
-  if (!raw || /^\d+$/.test(raw)) {
-    return `${getVoiceScheme()}://${getVoiceHost()}:${toPort(raw)}`;
-  }
+  if (!raw) return "";
   if (/^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, "");
   return `${getVoiceScheme()}://${raw.replace(/\/+$/, "")}`;
 }
