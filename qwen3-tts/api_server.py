@@ -15,8 +15,9 @@ Notes
 -----
 * Model weights are loaded lazily at startup and cached. They can be downloaded
   ahead of time with download_models.sh.
-* A GPU is strongly recommended. The default model is the 0.6B CustomVoice
-  variant so it fits on 8 GB cards.
+* A GPU is strongly recommended. The default model is the 1.7B CustomVoice
+  variant, which supports instruction control. The 0.6B CustomVoice variant
+  fits on smaller cards but ignores instructions.
 * Non-WAV formats and speed/volume post-processing require ffmpeg on PATH.
 """
 
@@ -25,9 +26,11 @@ import base64
 import json
 import logging
 import os
+import re
 import subprocess
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -65,7 +68,7 @@ DATA_DIR = Path(os.environ.get("QWEN3_TTS_DATA", str(HERE / "models")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 MODEL_NAME = os.environ.get(
-    "QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
+    "QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 )
 DEVICE = os.environ.get("QWEN3_TTS_DEVICE", "auto").strip() or "auto"
 DTYPE = os.environ.get("QWEN3_TTS_DTYPE", "").strip()
@@ -74,9 +77,13 @@ DEFAULT_LANGUAGE = os.environ.get("QWEN3_TTS_LANGUAGE", "Auto").strip() or "Auto
 DEFAULT_SPEAKER = os.environ.get("QWEN3_TTS_SPEAKER", "").strip()
 DEFAULT_FORMAT = os.environ.get("QWEN3_TTS_FORMAT", "wav").strip().lower() or "wav"
 MAX_CHARS = int(os.environ.get("QWEN3_TTS_MAX_CHARS", "4096"))
-MAX_NEW_TOKENS = int(os.environ.get("QWEN3_TTS_MAX_NEW_TOKENS", "2048"))
+MAX_NEW_TOKENS = int(os.environ.get("QWEN3_TTS_MAX_NEW_TOKENS", "1024"))
 MAX_CONCURRENCY = max(1, int(os.environ.get("QWEN3_TTS_MAX_CONCURRENCY", "1")))
 FFMPEG_TIMEOUT = int(os.environ.get("QWEN3_TTS_FFMPEG_TIMEOUT", "300"))
+STREAM_CHUNK_CHARS = max(0, int(os.environ.get("QWEN3_TTS_STREAM_CHUNK_CHARS", "120")))
+WARMUP_ON_START = os.environ.get("QWEN3_TTS_WARMUP", "1").strip().lower() not in {
+    "0", "false", "no", "off",
+}
 
 _FORMAT_MIME = {
     "mp3": "audio/mpeg",
@@ -206,7 +213,15 @@ def _resolve_dtype():
         return torch.float32
     if DEVICE.startswith("cuda") or DEVICE == "auto":
         if torch.cuda.is_available():
-            return torch.bfloat16
+            is_bf16_supported = getattr(torch.cuda, "is_bf16_supported", None)
+            if callable(is_bf16_supported):
+                try:
+                    if is_bf16_supported():
+                        return torch.bfloat16
+                except Exception:
+                    pass
+            major, _minor = torch.cuda.get_device_capability(0)
+            return torch.bfloat16 if major >= 8 else torch.float16
     return torch.float32
 
 
@@ -274,10 +289,24 @@ def _load_model() -> None:
                 _supported_languages = []
 
             logger.info(
-                "Qwen3-TTS ready | task=%s dtype=%s speakers=%d languages=%d",
+                "Qwen3-TTS ready | task=%s dtype=%s speakers=%d languages=%d attn=%s",
                 TASK, _model_dtype, len(_supported_speakers),
-                len(_supported_languages),
+                len(_supported_languages), ATTN_IMPL or "default",
             )
+
+            if WARMUP_ON_START:
+                try:
+                    warm_text = "你好。" if TASK != "voice_clone" else "Hello."
+                    if TASK == "voice_design":
+                        _model.generate_voice_design(text=warm_text, language="Chinese", instruct="自然清晰")
+                    elif TASK == "voice_clone":
+                        logger.info("Skipping warmup for voice_clone (requires reference audio).")
+                    else:
+                        spk = _default_speaker()
+                        _model.generate_custom_voice(text=warm_text, language="Chinese", speaker=spk, max_new_tokens=64)
+                    logger.info("Warmup completed.")
+                except Exception as warm_exc:  # noqa: BLE001
+                    logger.warning("Warmup failed (service will continue): %s", warm_exc)
         except Exception as exc:  # noqa: BLE001
             _model_error = f"{type(exc).__name__}: {exc}"
             logger.exception("Failed to load Qwen3-TTS model: %s", exc)
@@ -382,6 +411,21 @@ def _encode_audio(
     if audio.shape[1] > audio.shape[0]:
         audio = audio.T
     channels = max(1, int(audio.shape[1]))
+
+    if fmt == "wav" and abs(speed - 1.0) < 1e-3 and abs(volume - 1.0) < 1e-3:
+        audio = np.clip(audio, -1.0, 1.0)
+        pcm = (audio * 32767.0).astype("<i2", copy=False)
+        import io
+        import wave
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(channels)
+            wf.setsampwidth(2)
+            wf.setframerate(int(sample_rate))
+            wf.writeframes(pcm.tobytes())
+        return buf.getvalue()
+
     audio = np.clip(audio, -1.0, 1.0)
     pcm = (audio * 32767.0).astype("<i2", copy=False).tobytes()
 
@@ -425,6 +469,44 @@ def _encode_audio(
 # ---------------------------------------------------------------------------
 
 
+def _split_text_for_stream(text: str, max_chars: int) -> list[str]:
+    text = (text or "").strip()
+    if not text:
+        return []
+    if max_chars <= 0 or len(text) <= max_chars:
+        return [text]
+
+    parts = [p.strip() for p in re.split(r"(?<=[。！？!?；;。\n])\s*", text) if p and p.strip()]
+    if not parts:
+        parts = [text]
+
+    chunks: list[str] = []
+    buf = ""
+    for part in parts:
+        if not buf:
+            buf = part
+            continue
+        if len(buf) + len(part) + 1 <= max_chars:
+            buf = f"{buf} {part}".strip()
+        else:
+            chunks.append(buf)
+            buf = part
+    if buf:
+        chunks.append(buf)
+
+    normalized: list[str] = []
+    for chunk in chunks:
+        while len(chunk) > max_chars:
+            cut = chunk.rfind(" ", 0, max_chars)
+            if cut < max_chars // 2:
+                cut = max_chars
+            normalized.append(chunk[:cut].strip())
+            chunk = chunk[cut:].strip()
+        if chunk:
+            normalized.append(chunk)
+    return normalized or [text]
+
+
 def _run_inference(
     *,
     text: str,
@@ -436,6 +518,8 @@ def _run_inference(
     ref_text: Optional[str],
     x_vector_only_mode: bool,
     max_new_tokens: int,
+    seed: Optional[int] = None,
+    temperature: Optional[float] = None,
 ) -> tuple[np.ndarray, int]:
     global _sample_rate
 
@@ -448,64 +532,77 @@ def _run_inference(
     kwargs: dict[str, Any] = {}
     if max_new_tokens:
         kwargs["max_new_tokens"] = int(max_new_tokens)
+    if temperature is not None:
+        kwargs["temperature"] = float(temperature)
 
+    t0 = time.perf_counter()
     with _model_lock:
-        if task == "custom_voice":
-            speaker_name = speaker or _default_speaker()
-            instruction = instruct or None
-            if instruction and not INSTRUCT_SUPPORTED:
-                logger.warning(
-                    "Model %s does not support instruction control; ignoring instruct.",
-                    MODEL_NAME,
+        import torch
+
+        if seed is not None:
+            torch.manual_seed(int(seed))
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed_all(int(seed))
+
+        with torch.inference_mode():
+            if task == "custom_voice":
+                speaker_name = speaker or _default_speaker()
+                instruction = instruct or None
+                if instruction and not INSTRUCT_SUPPORTED:
+                    logger.warning(
+                        "Model %s does not support instruction control; ignoring instruct.",
+                        MODEL_NAME,
+                    )
+                    instruction = None
+                wavs, sr = _model.generate_custom_voice(
+                    text=text,
+                    language=language,
+                    speaker=speaker_name,
+                    instruct=instruction,
+                    **kwargs,
                 )
-                instruction = None
-            wavs, sr = _model.generate_custom_voice(
-                text=text,
-                language=language,
-                speaker=speaker_name,
-                instruct=instruction,
-                **kwargs,
-            )
-        elif task == "voice_design":
-            if not instruct:
-                raise HTTPException(
-                    status_code=400,
-                    detail="VoiceDesign models require a non-empty 'instruct' field.",
+            elif task == "voice_design":
+                if not instruct:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="VoiceDesign models require a non-empty 'instruct' field.",
+                    )
+                wavs, sr = _model.generate_voice_design(
+                    text=text,
+                    language=language,
+                    instruct=instruct,
+                    **kwargs,
                 )
-            wavs, sr = _model.generate_voice_design(
-                text=text,
-                language=language,
-                instruct=instruct,
-                **kwargs,
-            )
-        elif task == "voice_clone":
-            if not ref_audio:
-                raise HTTPException(
-                    status_code=400,
-                    detail="VoiceClone models require 'ref_audio' (path/URL/base64).",
+            elif task == "voice_clone":
+                if not ref_audio:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="VoiceClone models require 'ref_audio' (path/URL/base64).",
+                    )
+                if not x_vector_only_mode and not ref_text:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            "VoiceClone models require 'ref_text' unless "
+                            "x_vector_only_mode=true."
+                        ),
+                    )
+                wavs, sr = _model.generate_voice_clone(
+                    text=text,
+                    language=language,
+                    ref_audio=ref_audio,
+                    ref_text=ref_text or None,
+                    x_vector_only_mode=bool(x_vector_only_mode),
+                    **kwargs,
                 )
-            if not x_vector_only_mode and not ref_text:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        "VoiceClone models require 'ref_text' unless "
-                        "x_vector_only_mode=true."
-                    ),
-                )
-            wavs, sr = _model.generate_voice_clone(
-                text=text,
-                language=language,
-                ref_audio=ref_audio,
-                ref_text=ref_text or None,
-                x_vector_only_mode=bool(x_vector_only_mode),
-                **kwargs,
-            )
-        else:
-            raise HTTPException(status_code=400, detail=f"Unknown task '{task}'.")
+            else:
+                raise HTTPException(status_code=400, detail=f"Unknown task '{task}'.")
 
     if not wavs:
         raise HTTPException(status_code=500, detail="Model returned no audio.")
     _sample_rate = int(sr)
+    dt_ms = (time.perf_counter() - t0) * 1000
+    logger.info("TTS inference done in %.0f ms (chars=%d, max_new_tokens=%s)", dt_ms, len(text), max_new_tokens)
     return np.asarray(wavs[0], dtype=np.float32), int(sr)
 
 
@@ -520,6 +617,8 @@ async def _synthesize(
     ref_text: Optional[str],
     x_vector_only_mode: bool,
     max_new_tokens: int,
+    seed: Optional[int] = None,
+    temperature: Optional[float] = None,
 ) -> tuple[np.ndarray, int]:
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(
@@ -534,6 +633,8 @@ async def _synthesize(
             ref_text=ref_text,
             x_vector_only_mode=x_vector_only_mode,
             max_new_tokens=max_new_tokens,
+            seed=seed,
+            temperature=temperature,
         ),
     )
 
@@ -553,18 +654,6 @@ def _sse_audio_delta(audio_bytes: bytes) -> str:
         "audio": base64.b64encode(audio_bytes).decode("ascii"),
     })
     return f"data: {payload}\n\n"
-
-
-async def _stream_audio(data: bytes) -> AsyncIterator[bytes]:
-    for chunk in _chunk_bytes(data):
-        yield chunk
-
-
-async def _stream_sse(data: bytes) -> AsyncIterator[str]:
-    for chunk in _chunk_bytes(data):
-        yield _sse_audio_delta(chunk)
-    yield f'data: {json.dumps({"type": "speech.audio.done"})}\n\n'
-    yield "data: [DONE]\n\n"
 
 
 # ---------------------------------------------------------------------------
@@ -683,6 +772,24 @@ class SpeechRequest(BaseModel):
         le=8192,
         description="Maximum number of generated codec tokens.",
     )
+    seed: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=2**31 - 1,
+        description=(
+            "Sampling seed for reproducible output. Same text/instruct/seed "
+            "yields identical audio. Omit for random output."
+        ),
+    )
+    temperature: Optional[float] = Field(
+        default=None,
+        ge=0.05,
+        le=2.0,
+        description=(
+            "Sampling temperature; higher is more random. Omit to use the "
+            "model default (0.9)."
+        ),
+    )
     stream_format: Optional[Literal["sse", "audio"]] = Field(
         default=None,
         description=(
@@ -776,43 +883,105 @@ async def _respond(
     max_new_tokens: int,
     speed: float,
     volume_multiplier: float,
+    seed: Optional[int] = None,
+    temperature: Optional[float] = None,
 ) -> Response:
     if task not in ("custom_voice", "voice_design", "voice_clone"):
         raise HTTPException(status_code=400, detail=f"Unknown task '{task}'.")
 
+    t_total = time.perf_counter()
+    norm_lang = _normalize_language(language)
+    chunks = _split_text_for_stream(text, STREAM_CHUNK_CHARS) if stream_format else [text]
+    if not chunks:
+        chunks = [text]
+
+    headers = {
+        "X-Model": MODEL_NAME,
+        "X-Task": task,
+    }
+
+    if stream_format == "audio":
+        async def gen_audio() -> AsyncIterator[bytes]:
+            first = True
+            for idx, chunk_text in enumerate(chunks):
+                wav, sample_rate = await _synthesize(
+                    text=chunk_text,
+                    task=task,
+                    language=norm_lang,
+                    speaker=speaker,
+                    instruct=instruct,
+                    ref_audio=ref_audio,
+                    ref_text=ref_text,
+                    x_vector_only_mode=x_vector_only_mode,
+                    max_new_tokens=max_new_tokens,
+                    seed=None if seed is None else seed + idx,
+                    temperature=temperature,
+                )
+                audio = await asyncio.to_thread(
+                    _encode_audio, wav, sample_rate, fmt, speed, volume_multiplier
+                )
+                if fmt == "wav" and not first and len(audio) > 44:
+                    audio = audio[44:]
+                first = False
+                yield audio
+            logger.info("TTS stream(audio) total %.0f ms (chunks=%d)", (time.perf_counter() - t_total) * 1000, len(chunks))
+
+        return StreamingResponse(
+            gen_audio(),
+            media_type=_FORMAT_MIME[fmt],
+            headers={**headers, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    if stream_format == "sse":
+        async def gen_sse() -> AsyncIterator[str]:
+            for idx, chunk_text in enumerate(chunks):
+                wav, sample_rate = await _synthesize(
+                    text=chunk_text,
+                    task=task,
+                    language=norm_lang,
+                    speaker=speaker,
+                    instruct=instruct,
+                    ref_audio=ref_audio,
+                    ref_text=ref_text,
+                    x_vector_only_mode=x_vector_only_mode,
+                    max_new_tokens=max_new_tokens,
+                    seed=None if seed is None else seed + idx,
+                    temperature=temperature,
+                )
+                audio = await asyncio.to_thread(
+                    _encode_audio, wav, sample_rate, fmt, speed, volume_multiplier
+                )
+                if fmt == "wav" and idx > 0 and len(audio) > 44:
+                    audio = audio[44:]
+                yield _sse_audio_delta(audio)
+            yield f'data: {json.dumps({"type": "speech.audio.done"})}\n\n'
+            yield "data: [DONE]\n\n"
+            logger.info("TTS stream(sse) total %.0f ms (chunks=%d)", (time.perf_counter() - t_total) * 1000, len(chunks))
+
+        return StreamingResponse(
+            gen_sse(),
+            media_type="text/event-stream",
+            headers={**headers, "X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+        )
+
     wav, sample_rate = await _synthesize(
         text=text,
         task=task,
-        language=language,
+        language=norm_lang,
         speaker=speaker,
         instruct=instruct,
         ref_audio=ref_audio,
         ref_text=ref_text,
         x_vector_only_mode=x_vector_only_mode,
         max_new_tokens=max_new_tokens,
+        seed=seed,
+        temperature=temperature,
     )
     audio = await asyncio.to_thread(
         _encode_audio, wav, sample_rate, fmt, speed, volume_multiplier
     )
-
-    headers = {
-        "X-Model": MODEL_NAME,
-        "X-Task": task,
-        "X-Sample-Rate": str(sample_rate),
-    }
-
-    if stream_format == "audio":
-        return StreamingResponse(
-            _stream_audio(audio),
-            media_type=_FORMAT_MIME[fmt],
-            headers={**headers, "Cache-Control": "no-cache"},
-        )
-    if stream_format == "sse":
-        return StreamingResponse(
-            _stream_sse(audio),
-            media_type="text/event-stream",
-            headers={**headers, "X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
-        )
+    headers["X-Sample-Rate"] = str(sample_rate)
+    logger.info("TTS total %.0f ms (chars=%d, fmt=%s)", (time.perf_counter() - t_total) * 1000, len(text), fmt)
     return Response(content=audio, media_type=_FORMAT_MIME[fmt], headers=headers)
 
 
@@ -855,6 +1024,8 @@ async def create_speech(
         max_new_tokens=req.max_new_tokens or MAX_NEW_TOKENS,
         speed=req.speed,
         volume_multiplier=req.volume_multiplier,
+        seed=req.seed,
+        temperature=req.temperature,
     )
 
 
@@ -869,6 +1040,8 @@ async def create_speech_clone(
     speed: float = Form(default=1.0),
     volume_multiplier: float = Form(default=1.0),
     max_new_tokens: Optional[int] = Form(default=None),
+    seed: Optional[int] = Form(default=None),
+    temperature: Optional[float] = Form(default=None),
     stream_format: Optional[str] = Form(default=None),
     _auth: None = Depends(_verify_api_key),
 ):
@@ -919,6 +1092,8 @@ async def create_speech_clone(
             max_new_tokens=max_new_tokens or MAX_NEW_TOKENS,
             speed=speed,
             volume_multiplier=volume_multiplier,
+            seed=seed,
+            temperature=temperature,
         )
     finally:
         if tmp_path:

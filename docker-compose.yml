@@ -59,6 +59,13 @@ services:
     container_name: tts-whisper-qwen3
     restart: always
     dns: *default-dns
+    environment:
+      QWEN3_TTS_MODEL: ${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}
+      QWEN3_TTS_TASK: ${QWEN3_TTS_TASK:-custom_voice}
+      QWEN3_TTS_ATTN: ${QWEN3_TTS_ATTN:-sdpa}
+      QWEN3_TTS_MAX_NEW_TOKENS: ${QWEN3_TTS_MAX_NEW_TOKENS:-1024}
+      QWEN3_TTS_STREAM_CHUNK_CHARS: ${QWEN3_TTS_STREAM_CHUNK_CHARS:-120}
+      QWEN3_TTS_WARMUP: ${QWEN3_TTS_WARMUP:-1}
     devices:
       - nvidia.com/gpu=all
     shm_size: "1gb"

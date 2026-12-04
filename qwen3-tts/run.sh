@@ -19,10 +19,10 @@ fi
 CONDA_SH="${CONDA_SH:?conda.sh not found; set CONDA_SH=/path/to/conda.sh}"
 
 # Checkpoint / inference defaults (see api_server.py for all QWEN3_TTS_* vars).
-export QWEN3_TTS_MODEL="${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice}"
+export QWEN3_TTS_MODEL="${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}"
 export QWEN3_TTS_DEVICE="${QWEN3_TTS_DEVICE:-auto}"
 export QWEN3_TTS_DTYPE="${QWEN3_TTS_DTYPE:-}"
-export QWEN3_TTS_ATTN="${QWEN3_TTS_ATTN:-}"
+export QWEN3_TTS_ATTN="${QWEN3_TTS_ATTN:-sdpa}"
 export QWEN3_TTS_TASK="${QWEN3_TTS_TASK:-}"
 export QWEN3_TTS_LANGUAGE="${QWEN3_TTS_LANGUAGE:-Auto}"
 export QWEN3_TTS_FORMAT="${QWEN3_TTS_FORMAT:-mp3}"
@@ -30,6 +30,9 @@ export QWEN3_TTS_PORT="${QWEN3_TTS_PORT:-8885}"
 export QWEN3_TTS_LOG_LEVEL="${QWEN3_TTS_LOG_LEVEL:-INFO}"
 export QWEN3_TTS_API_KEY="${QWEN3_TTS_API_KEY:-}"
 export QWEN3_TTS_MAX_CONCURRENCY="${QWEN3_TTS_MAX_CONCURRENCY:-1}"
+export QWEN3_TTS_MAX_NEW_TOKENS="${QWEN3_TTS_MAX_NEW_TOKENS:-1024}"
+export QWEN3_TTS_STREAM_CHUNK_CHARS="${QWEN3_TTS_STREAM_CHUNK_CHARS:-120}"
+export QWEN3_TTS_WARMUP="${QWEN3_TTS_WARMUP:-1}"
 
 # Persistent model / Hugging Face cache (kept out of the source tree).
 QWEN3_TTS_DATA="${QWEN3_TTS_DATA:-$HERE/models}"
@@ -45,6 +48,7 @@ echo "  Env:    $ENV_NAME"
 echo "  Model:  $QWEN3_TTS_MODEL"
 echo "  Task:   ${QWEN3_TTS_TASK:-auto}"
 echo "  Device: $QWEN3_TTS_DEVICE"
+echo "  Attn:   $QWEN3_TTS_ATTN"
 echo "  Port:   $QWEN3_TTS_PORT"
 echo "  Cache:  $HF_HOME"
 
