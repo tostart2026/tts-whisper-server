@@ -122,6 +122,37 @@
     letter-spacing: .04em;
   }
   .preset-group .actions { gap: 8px; }
+  .instruct-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .instruct-head label { margin-bottom: 0; }
+  .instruct-preset-open { padding: 6px 12px; font-size: 12px; white-space: nowrap; }
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px 16px;
+    background: rgba(6, 8, 12, .7);
+    backdrop-filter: blur(3px);
+  }
+  .modal-overlay.hidden { display: none; }
+  .modal-card {
+    width: 100%; max-width: 720px; max-height: 85vh;
+    display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head h3 { margin: 0; font-size: 15px; }
+  .modal-head .hint { margin: 2px 0 0; }
+  .modal-close {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 22px; line-height: 1; cursor: pointer;
+    padding: 4px 8px; border-radius: 6px;
+  }
+  .modal-close:hover { background: #232936; color: var(--text); }
+  .modal-body { padding: 16px 20px 20px; overflow: auto; }
   .status { font-size: 13px; color: var(--muted); min-height: 18px; }
   .status.error { color: var(--err); }
   .status.ok { color: var(--ok); }
@@ -368,9 +399,24 @@
     </div>
 
     <div id="qwInstructBox">
-      <label for="qwInstruct">声音指令 instruct（VoiceDesign 必填 / 1.7B CustomVoice 可选）</label>
+      <div class="instruct-head">
+        <label for="qwInstruct">声音指令 instruct（VoiceDesign 必填 / 1.7B CustomVoice 可选）</label>
+        <button class="ghost instruct-preset-open" type="button" id="qwPresetOpen">快捷指令</button>
+      </div>
       <textarea id="qwInstruct" placeholder="例如：用开心、兴奋的语气说" style="min-height:64px">用自然、亲切、清晰的语气朗读，语速适中。</textarea>
-      <div id="qwInstructPresets" style="margin-top:8px">
+    </div>
+
+    <div class="modal-overlay hidden" id="qwPresetModal" role="dialog" aria-modal="true" aria-labelledby="qwPresetTitle">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <h3 id="qwPresetTitle">快捷指令</h3>
+            <p class="hint">点击下方按钮填入「声音指令」，可再手动微调。</p>
+          </div>
+          <button class="modal-close" type="button" id="qwPresetClose" aria-label="关闭">×</button>
+        </div>
+        <div class="modal-body">
+          <div id="qwInstructPresets">
         <div class="preset-group">
           <div class="preset-title">基础情绪</div>
           <div class="actions">
@@ -458,6 +504,8 @@
           <div class="actions">
             <button class="ghost preset-btn" type="button" data-instruct="用自然、亲切、清晰的语气朗读，语速适中。">自然默认</button>
             <button class="ghost preset-btn" type="button" data-instruct="">清空指令</button>
+          </div>
+        </div>
           </div>
         </div>
       </div>
@@ -1213,6 +1261,7 @@ LM  : damo/speech_ngram_lm_zh-cn-ai-wesp-fst
 
     const instruct = $('qwInstruct');
     instruct.disabled = isCustom && !qwState.instructSupported;
+    $('qwPresetOpen').disabled = instruct.disabled;
     if (instruct.disabled) {
       instruct.placeholder = '当前 0.6B CustomVoice 模型不支持 instruct';
     } else if (isDesign) {
@@ -1379,12 +1428,27 @@ LM  : damo/speech_ngram_lm_zh-cn-ai-wesp-fst
   $('qwVolume').addEventListener('input', () => {
     $('qwVolumeVal').textContent = parseFloat($('qwVolume').value).toFixed(1);
   });
+  const qwPresetModal = $('qwPresetModal');
+  const openQwPresets = () => {
+    qwPresetModal.classList.remove('hidden');
+    $('qwPresetClose').focus();
+  };
+  const closeQwPresets = () => qwPresetModal.classList.add('hidden');
+  $('qwPresetOpen').addEventListener('click', openQwPresets);
+  $('qwPresetClose').addEventListener('click', closeQwPresets);
+  qwPresetModal.addEventListener('click', e => {
+    if (e.target === qwPresetModal) closeQwPresets();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !qwPresetModal.classList.contains('hidden')) closeQwPresets();
+  });
   $('qwInstructPresets').addEventListener('click', e => {
     const btn = e.target.closest('button[data-instruct]');
     if (!btn) return;
     const ta = $('qwInstruct');
     ta.value = btn.dataset.instruct;
     if (!ta.disabled) ta.focus();
+    closeQwPresets();
   });
   $('qwRefFile').addEventListener('change', e => {
     const file = e.target.files[0];
