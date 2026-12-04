@@ -398,6 +398,20 @@
       </div>
     </div>
 
+    <div class="row">
+      <div>
+        <label for="qwSeed">随机种子 seed（留空=每次随机）</label>
+        <input type="number" id="qwSeed" min="0" step="1" value="42" placeholder="留空=每次随机">
+      </div>
+      <div>
+        <div class="slider-head">
+          <label for="qwTemperature">采样温度 temperature</label>
+          <span class="slider-val" id="qwTemperatureVal">0.90</span>
+        </div>
+        <input type="range" id="qwTemperature" min="0.05" max="1.5" step="0.05" value="0.9">
+      </div>
+    </div>
+
     <div id="qwInstructBox">
       <div class="instruct-head">
         <label for="qwInstruct">声音指令 instruct（VoiceDesign 必填 / 1.7B CustomVoice 可选）</label>
@@ -1351,6 +1365,8 @@ LM  : damo/speech_ngram_lm_zh-cn-ai-wesp-fst
   }
 
   function qwPayload() {
+    const seedRaw = $('qwSeed').value.trim();
+    const tempRaw = $('qwTemperature').value;
     return {
       model: 'qwen3-tts',
       input: $('qwText').value.trim(),
@@ -1361,6 +1377,8 @@ LM  : damo/speech_ngram_lm_zh-cn-ai-wesp-fst
       response_format: $('qwFormat').value,
       speed: parseFloat($('qwSpeed').value),
       volume_multiplier: parseFloat($('qwVolume').value),
+      seed: seedRaw === '' ? undefined : parseInt(seedRaw, 10),
+      temperature: tempRaw === '' ? undefined : parseFloat(tempRaw),
     };
   }
 
@@ -1399,6 +1417,8 @@ LM  : damo/speech_ngram_lm_zh-cn-ai-wesp-fst
         fd.append('response_format', $('qwFormat').value);
         fd.append('speed', $('qwSpeed').value);
         fd.append('volume_multiplier', $('qwVolume').value);
+        if ($('qwSeed').value.trim() !== '') fd.append('seed', $('qwSeed').value.trim());
+        if ($('qwTemperature').value !== '') fd.append('temperature', $('qwTemperature').value);
         res = await fetch('/qwen/audio/clone', { method: 'POST', body: fd });
       } else {
         res = await fetch('/qwen/audio/speech', {
@@ -1427,6 +1447,9 @@ LM  : damo/speech_ngram_lm_zh-cn-ai-wesp-fst
   });
   $('qwVolume').addEventListener('input', () => {
     $('qwVolumeVal').textContent = parseFloat($('qwVolume').value).toFixed(1);
+  });
+  $('qwTemperature').addEventListener('input', () => {
+    $('qwTemperatureVal').textContent = parseFloat($('qwTemperature').value).toFixed(2);
   });
   const qwPresetModal = $('qwPresetModal');
   const openQwPresets = () => {

@@ -62,12 +62,6 @@ services:
     environment:
       QWEN3_TTS_MODEL: ${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}
       QWEN3_TTS_TASK: ${QWEN3_TTS_TASK:-custom_voice}
-      # Fixed seed => same text+instruct is reproducible; set empty for random.
-      QWEN3_TTS_SEED: ${QWEN3_TTS_SEED:-42}
-      QWEN3_TTS_TEMPERATURE: ${QWEN3_TTS_TEMPERATURE:-}
-      QWEN3_TTS_TOP_P: ${QWEN3_TTS_TOP_P:-}
-      QWEN3_TTS_TOP_K: ${QWEN3_TTS_TOP_K:-}
-      QWEN3_TTS_DO_SAMPLE: ${QWEN3_TTS_DO_SAMPLE:-}
     devices:
       - nvidia.com/gpu=all
     shm_size: "1gb"

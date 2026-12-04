@@ -79,31 +79,6 @@ MAX_NEW_TOKENS = int(os.environ.get("QWEN3_TTS_MAX_NEW_TOKENS", "2048"))
 MAX_CONCURRENCY = max(1, int(os.environ.get("QWEN3_TTS_MAX_CONCURRENCY", "1")))
 FFMPEG_TIMEOUT = int(os.environ.get("QWEN3_TTS_FFMPEG_TIMEOUT", "300"))
 
-
-def _env_optional(name: str, cast):
-    raw = os.environ.get(name, "").strip()
-    if not raw:
-        return None
-    try:
-        return cast(raw)
-    except (TypeError, ValueError):
-        logger.warning("Invalid %s=%r; ignoring.", name, raw)
-        return None
-
-
-def _parse_bool(value: str) -> bool:
-    return value.strip().lower() in ("1", "true", "yes", "on")
-
-
-# Optional sampling controls. When unset the qwen_tts defaults are used
-# (do_sample=True, temperature=0.9, top_k=50, top_p=1.0), which makes every
-# request sound different. Set QWEN3_TTS_SEED to make output reproducible.
-SEED = _env_optional("QWEN3_TTS_SEED", int)
-TEMPERATURE = _env_optional("QWEN3_TTS_TEMPERATURE", float)
-TOP_P = _env_optional("QWEN3_TTS_TOP_P", float)
-TOP_K = _env_optional("QWEN3_TTS_TOP_K", int)
-DO_SAMPLE = _env_optional("QWEN3_TTS_DO_SAMPLE", _parse_bool)
-
 _FORMAT_MIME = {
     "mp3": "audio/mpeg",
     "wav": "audio/wav",
@@ -462,6 +437,8 @@ def _run_inference(
     ref_text: Optional[str],
     x_vector_only_mode: bool,
     max_new_tokens: int,
+    seed: Optional[int] = None,
+    temperature: Optional[float] = None,
 ) -> tuple[np.ndarray, int]:
     global _sample_rate
 
@@ -474,22 +451,16 @@ def _run_inference(
     kwargs: dict[str, Any] = {}
     if max_new_tokens:
         kwargs["max_new_tokens"] = int(max_new_tokens)
-    if DO_SAMPLE is not None:
-        kwargs["do_sample"] = DO_SAMPLE
-    if TEMPERATURE is not None:
-        kwargs["temperature"] = TEMPERATURE
-    if TOP_P is not None:
-        kwargs["top_p"] = TOP_P
-    if TOP_K is not None:
-        kwargs["top_k"] = TOP_K
+    if temperature is not None:
+        kwargs["temperature"] = float(temperature)
 
     with _model_lock:
-        if SEED is not None:
+        if seed is not None:
             import torch
 
-            torch.manual_seed(SEED)
+            torch.manual_seed(int(seed))
             if torch.cuda.is_available():
-                torch.cuda.manual_seed_all(SEED)
+                torch.cuda.manual_seed_all(int(seed))
 
         if task == "custom_voice":
             speaker_name = speaker or _default_speaker()
@@ -561,6 +532,8 @@ async def _synthesize(
     ref_text: Optional[str],
     x_vector_only_mode: bool,
     max_new_tokens: int,
+    seed: Optional[int] = None,
+    temperature: Optional[float] = None,
 ) -> tuple[np.ndarray, int]:
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(
@@ -575,6 +548,8 @@ async def _synthesize(
             ref_text=ref_text,
             x_vector_only_mode=x_vector_only_mode,
             max_new_tokens=max_new_tokens,
+            seed=seed,
+            temperature=temperature,
         ),
     )
 
@@ -724,6 +699,24 @@ class SpeechRequest(BaseModel):
         le=8192,
         description="Maximum number of generated codec tokens.",
     )
+    seed: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=2**31 - 1,
+        description=(
+            "Sampling seed for reproducible output. Same text/instruct/seed "
+            "yields identical audio. Omit for random output."
+        ),
+    )
+    temperature: Optional[float] = Field(
+        default=None,
+        ge=0.05,
+        le=2.0,
+        description=(
+            "Sampling temperature; higher is more random. Omit to use the "
+            "model default (0.9)."
+        ),
+    )
     stream_format: Optional[Literal["sse", "audio"]] = Field(
         default=None,
         description=(
@@ -748,13 +741,6 @@ async def health():
         "speakers": len(_canonical_speakers()) if TASK == "custom_voice" else 0,
         "languages": len(_canonical_languages()),
         "instruct_supported": INSTRUCT_SUPPORTED if TASK == "custom_voice" else True,
-        "sampling": {
-            "seed": SEED,
-            "do_sample": DO_SAMPLE,
-            "temperature": TEMPERATURE,
-            "top_p": TOP_P,
-            "top_k": TOP_K,
-        },
     }
 
 
@@ -824,6 +810,8 @@ async def _respond(
     max_new_tokens: int,
     speed: float,
     volume_multiplier: float,
+    seed: Optional[int] = None,
+    temperature: Optional[float] = None,
 ) -> Response:
     if task not in ("custom_voice", "voice_design", "voice_clone"):
         raise HTTPException(status_code=400, detail=f"Unknown task '{task}'.")
@@ -838,6 +826,8 @@ async def _respond(
         ref_text=ref_text,
         x_vector_only_mode=x_vector_only_mode,
         max_new_tokens=max_new_tokens,
+        seed=seed,
+        temperature=temperature,
     )
     audio = await asyncio.to_thread(
         _encode_audio, wav, sample_rate, fmt, speed, volume_multiplier
@@ -903,6 +893,8 @@ async def create_speech(
         max_new_tokens=req.max_new_tokens or MAX_NEW_TOKENS,
         speed=req.speed,
         volume_multiplier=req.volume_multiplier,
+        seed=req.seed,
+        temperature=req.temperature,
     )
 
 
@@ -917,6 +909,8 @@ async def create_speech_clone(
     speed: float = Form(default=1.0),
     volume_multiplier: float = Form(default=1.0),
     max_new_tokens: Optional[int] = Form(default=None),
+    seed: Optional[int] = Form(default=None),
+    temperature: Optional[float] = Form(default=None),
     stream_format: Optional[str] = Form(default=None),
     _auth: None = Depends(_verify_api_key),
 ):
@@ -967,6 +961,8 @@ async def create_speech_clone(
             max_new_tokens=max_new_tokens or MAX_NEW_TOKENS,
             speed=speed,
             volume_multiplier=volume_multiplier,
+            seed=seed,
+            temperature=temperature,
         )
     finally:
         if tmp_path:
