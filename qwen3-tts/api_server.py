@@ -79,6 +79,31 @@ MAX_NEW_TOKENS = int(os.environ.get("QWEN3_TTS_MAX_NEW_TOKENS", "2048"))
 MAX_CONCURRENCY = max(1, int(os.environ.get("QWEN3_TTS_MAX_CONCURRENCY", "1")))
 FFMPEG_TIMEOUT = int(os.environ.get("QWEN3_TTS_FFMPEG_TIMEOUT", "300"))
 
+
+def _env_optional(name: str, cast):
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    try:
+        return cast(raw)
+    except (TypeError, ValueError):
+        logger.warning("Invalid %s=%r; ignoring.", name, raw)
+        return None
+
+
+def _parse_bool(value: str) -> bool:
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+# Optional sampling controls. When unset the qwen_tts defaults are used
+# (do_sample=True, temperature=0.9, top_k=50, top_p=1.0), which makes every
+# request sound different. Set QWEN3_TTS_SEED to make output reproducible.
+SEED = _env_optional("QWEN3_TTS_SEED", int)
+TEMPERATURE = _env_optional("QWEN3_TTS_TEMPERATURE", float)
+TOP_P = _env_optional("QWEN3_TTS_TOP_P", float)
+TOP_K = _env_optional("QWEN3_TTS_TOP_K", int)
+DO_SAMPLE = _env_optional("QWEN3_TTS_DO_SAMPLE", _parse_bool)
+
 _FORMAT_MIME = {
     "mp3": "audio/mpeg",
     "wav": "audio/wav",
@@ -449,8 +474,23 @@ def _run_inference(
     kwargs: dict[str, Any] = {}
     if max_new_tokens:
         kwargs["max_new_tokens"] = int(max_new_tokens)
+    if DO_SAMPLE is not None:
+        kwargs["do_sample"] = DO_SAMPLE
+    if TEMPERATURE is not None:
+        kwargs["temperature"] = TEMPERATURE
+    if TOP_P is not None:
+        kwargs["top_p"] = TOP_P
+    if TOP_K is not None:
+        kwargs["top_k"] = TOP_K
 
     with _model_lock:
+        if SEED is not None:
+            import torch
+
+            torch.manual_seed(SEED)
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed_all(SEED)
+
         if task == "custom_voice":
             speaker_name = speaker or _default_speaker()
             instruction = instruct or None
@@ -708,6 +748,13 @@ async def health():
         "speakers": len(_canonical_speakers()) if TASK == "custom_voice" else 0,
         "languages": len(_canonical_languages()),
         "instruct_supported": INSTRUCT_SUPPORTED if TASK == "custom_voice" else True,
+        "sampling": {
+            "seed": SEED,
+            "do_sample": DO_SAMPLE,
+            "temperature": TEMPERATURE,
+            "top_p": TOP_P,
+            "top_k": TOP_K,
+        },
     }
 
 

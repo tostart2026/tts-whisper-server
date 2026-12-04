@@ -30,6 +30,13 @@ export QWEN3_TTS_PORT="${QWEN3_TTS_PORT:-8885}"
 export QWEN3_TTS_LOG_LEVEL="${QWEN3_TTS_LOG_LEVEL:-INFO}"
 export QWEN3_TTS_API_KEY="${QWEN3_TTS_API_KEY:-}"
 export QWEN3_TTS_MAX_CONCURRENCY="${QWEN3_TTS_MAX_CONCURRENCY:-1}"
+# Optional sampling controls. Seed defaults to 42 so the same text+instruct is
+# reproducible; set empty to restore full random sampling.
+export QWEN3_TTS_SEED="${QWEN3_TTS_SEED:-42}"
+export QWEN3_TTS_DO_SAMPLE="${QWEN3_TTS_DO_SAMPLE:-}"
+export QWEN3_TTS_TEMPERATURE="${QWEN3_TTS_TEMPERATURE:-}"
+export QWEN3_TTS_TOP_P="${QWEN3_TTS_TOP_P:-}"
+export QWEN3_TTS_TOP_K="${QWEN3_TTS_TOP_K:-}"
 
 # Persistent model / Hugging Face cache (kept out of the source tree).
 QWEN3_TTS_DATA="${QWEN3_TTS_DATA:-$HERE/models}"
