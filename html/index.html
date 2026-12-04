@@ -113,6 +113,15 @@
   button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
   button.ghost:hover:not(:disabled) { background: #232936; }
   .preset-btn { padding: 6px 11px; font-size: 12px; }
+  .preset-group { margin-top: 10px; }
+  .preset-group:first-child { margin-top: 0; }
+  .preset-title {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    letter-spacing: .04em;
+  }
+  .preset-group .actions { gap: 8px; }
   .status { font-size: 13px; color: var(--muted); min-height: 18px; }
   .status.error { color: var(--err); }
   .status.ok { color: var(--ok); }
@@ -361,15 +370,96 @@
     <div id="qwInstructBox">
       <label for="qwInstruct">声音指令 instruct（VoiceDesign 必填 / 1.7B CustomVoice 可选）</label>
       <textarea id="qwInstruct" placeholder="例如：用开心、兴奋的语气说" style="min-height:64px">用自然、亲切、清晰的语气朗读，语速适中。</textarea>
-      <div class="actions" id="qwInstructPresets" style="margin-top:8px">
-        <button class="ghost preset-btn" type="button" data-instruct="用温柔、亲切的语气朗读，语速稍慢，声音柔和。">温柔亲切</button>
-        <button class="ghost preset-btn" type="button" data-instruct="用开心、兴奋的语气说，语调上扬，情绪饱满。">开心兴奋</button>
-        <button class="ghost preset-btn" type="button" data-instruct="用悲伤、低沉、克制的语气缓慢诉说。">悲伤低沉</button>
-        <button class="ghost preset-btn" type="button" data-instruct="用严肃、专业、沉稳的语气播报，吐字清晰。">严肃专业</button>
-        <button class="ghost preset-btn" type="button" data-instruct="体现撒娇稚嫩的萝莉女声，音调偏高且起伏明显，营造出黏人、做作又刻意卖萌的听觉效果。">撒娇可爱</button>
-        <button class="ghost preset-btn" type="button" data-instruct="用愤怒、激动的语气大声说，语速偏快，重音明显。">愤怒激动</button>
-        <button class="ghost preset-btn" type="button" data-instruct="用标准的新闻播报语气，字正腔圆，节奏平稳专业。">新闻播报</button>
-        <button class="ghost preset-btn" type="button" data-instruct="用睡前故事的轻柔语气，语速缓慢，温暖而有耐心。">睡前故事</button>
+      <div id="qwInstructPresets" style="margin-top:8px">
+        <div class="preset-group">
+          <div class="preset-title">基础情绪</div>
+          <div class="actions">
+            <button class="ghost preset-btn" type="button" data-instruct="用温柔、亲切的语气朗读，语速稍慢，声音柔和。">温柔亲切</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用开心、兴奋的语气说，语调上扬，情绪饱满。">开心兴奋</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用悲伤、低沉、克制的语气缓慢诉说。">悲伤低沉</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用愤怒、激动的语气大声说，语速偏快，重音明显。">愤怒激动</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用惊讶、难以置信的语气说，语调突然拔高，充满意外感。">惊讶诧异</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用害怕、紧张、颤抖的语气轻声说，呼吸急促，声音发虚。">害怕紧张</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用害羞、腼腆的语气小声说，带一点不好意思的笑意。">害羞腼腆</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用平静、放松、慵懒的语气缓缓道来，语气平和没有起伏。">平静放松</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用委屈、哽咽的语气说，带着哭腔和细微的鼻音。">委屈哽咽</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用疲倦、困倦、有气无力的语气说，语速拖沓，声音低沉。">疲倦困倦</button>
+          </div>
+        </div>
+
+        <div class="preset-group">
+          <div class="preset-title">语气风格</div>
+          <div class="actions">
+            <button class="ghost preset-btn" type="button" data-instruct="用严肃、专业、沉稳的语气播报，吐字清晰。">严肃专业</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用标准的新闻播报语气，字正腔圆，节奏平稳专业。">新闻播报</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用睡前故事的轻柔语气，语速缓慢，温暖而有耐心。">睡前故事</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用纪录片旁白的厚重语气，沉稳克制，娓娓道来。">纪录片旁白</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用热情洋溢的广告推销语气，语速轻快，感染力强，重音夸张。">广告推销</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用礼貌、耐心、热情的客服语气，语速适中，结尾语气上扬。">客服礼貌</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用绘声绘色的讲故事语气，角色分明，情节有张有弛。">故事讲述</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用诗歌朗诵的语调，节奏舒缓，抑扬顿挫，富有感情。">诗歌朗诵</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用相声段子般的幽默调侃语气，节奏跳跃，包袱处停顿抖包袱。">幽默调侃</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用命令式的坚定语气，短促有力，不容置疑。">命令坚定</button>
+          </div>
+        </div>
+
+        <div class="preset-group">
+          <div class="preset-title">角色音色</div>
+          <div class="actions">
+            <button class="ghost preset-btn" type="button" data-instruct="体现撒娇稚嫩的萝莉女声，音调偏高且起伏明显，营造出黏人、做作又刻意卖萌的听觉效果。">撒娇可爱</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用低沉、磁性、有质感的成熟男声，语速沉稳，气息充足。">磁性男声</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用知性优雅的成熟女声，语气从容自信，声线温润有质感。">知性御姐</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用清亮、干净、充满朝气的少年音，语速偏快，元气十足。">元气少年</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用苍老沙哑、饱经沧桑的老年声音，语速缓慢，气息微颤。">沧桑老年</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用机械、平稳、没有情绪的机器人声音，字与字之间均匀停顿。">机器人声</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用空灵、轻盈、若有若无的童话精灵声音，尾音轻微上飘。">童话精灵</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用豪迈豪放、气势十足的江湖侠客声音，语调爽朗，中气十足。">江湖侠客</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用稚嫩天真的儿童声音，咬字软糯，语调天真好奇。">天真童声</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用神秘、压低、带有悬念感的声音，语速缓慢，气声较多。">神秘低语</button>
+          </div>
+        </div>
+
+        <div class="preset-group">
+          <div class="preset-title">语速节奏</div>
+          <div class="actions">
+            <button class="ghost preset-btn" type="button" data-instruct="用非常缓慢的语速逐字清晰朗读，每个字都完整有力。">极慢清晰</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用偏快的语速连贯地说，节奏紧凑，几乎没有停顿。">语速偏快</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用抑扬顿挫、高低起伏明显的语气朗读，重音与停顿富有节奏。">抑扬顿挫</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用一字一顿、郑重强调的语气说，每个字之间略微停顿。">一字一顿</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用贴近耳边的轻声耳语说，气声为主，音量很小。">轻声耳语</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用高声呼喊、情绪外放的语气大声说，音量饱满有穿透力。">高声呼喊</button>
+          </div>
+        </div>
+
+        <div class="preset-group">
+          <div class="preset-title">情绪强度</div>
+          <div class="actions">
+            <button class="ghost preset-btn" type="button" data-instruct="用热情洋溢、充满能量的语气说，情绪高涨，声音明亮。">热情洋溢</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用冷静克制、不动声色的语气说，情绪内敛，语速平稳。">冷静克制</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用淡淡忧伤、若有所失的语气轻声诉说，尾音渐弱。">淡淡忧伤</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用激动到语无伦次、声音颤抖的语气说，语速忽快忽慢。">激动颤抖</button>
+          </div>
+        </div>
+
+        <div class="preset-group">
+          <div class="preset-title">口音 / 语言</div>
+          <div class="actions">
+            <button class="ghost preset-btn" type="button" data-instruct="用标准普通话朗读，发音规范，吐字清晰圆润。">标准普通话</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用带台湾腔的温柔普通话朗读，尾音软糯上扬。">台湾腔</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用带东北口音的普通话朗读，语气爽朗豪迈，儿化音明显。">东北话</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用带四川口音的普通话朗读，语调起伏俏皮，语气热络。">四川话</button>
+            <button class="ghost preset-btn" type="button" data-instruct="用粤语朗读，九声六调分明，语气自然口语化。">粤语</button>
+            <button class="ghost preset-btn" type="button" data-instruct="Read aloud in fluent, natural English with a clear and friendly tone.">英语</button>
+            <button class="ghost preset-btn" type="button" data-instruct="日本語で自然で聞き取りやすい話し方で読み上げてください。">日语</button>
+          </div>
+        </div>
+
+        <div class="preset-group">
+          <div class="actions">
+            <button class="ghost preset-btn" type="button" data-instruct="用自然、亲切、清晰的语气朗读，语速适中。">自然默认</button>
+            <button class="ghost preset-btn" type="button" data-instruct="">清空指令</button>
+          </div>
+        </div>
       </div>
     </div>
 

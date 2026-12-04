@@ -9,7 +9,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_NAME="${QWEN3_TTS_ENV_NAME:-tts-whisper}"
+ENV_NAME="${QWEN3_TTS_ENV_NAME:-runtime}"
 if [[ -z "${CONDA_SH:-}" ]]; then
   for cand in \
     "$HOME/.miniconda3/etc/profile.d/conda.sh" \
@@ -20,13 +20,16 @@ if [[ -z "${CONDA_SH:-}" ]]; then
 fi
 CONDA_SH="${CONDA_SH:?conda.sh not found; set CONDA_SH=/path/to/conda.sh}"
 
-export QWEN3_TTS_MODEL="${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice}"
+export QWEN3_TTS_MODEL="${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}"
 QWEN3_TTS_DATA="${QWEN3_TTS_DATA:-$HERE/models}"
 export HF_HOME="${HF_HOME:-$QWEN3_TTS_DATA/hf}"
 export HF_HUB_CACHE="${HF_HUB_CACHE:-$HF_HOME/hub}"
 export HUGGINGFACE_HUB_CACHE="$HF_HUB_CACHE"
 export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
-export HF_HUB_ENABLE_HF_TRANSFER="${HF_HUB_ENABLE_HF_TRANSFER:-0}"
+# Xet downloads connect to cas-server.xethub.hf.co directly (bypassing the
+# mirror) and often stall; prefer the mirror via hf_transfer instead.
+export HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}"
+export HF_HUB_ENABLE_HF_TRANSFER="${HF_HUB_ENABLE_HF_TRANSFER:-1}"
 
 mkdir -p "$QWEN3_TTS_DATA"
 

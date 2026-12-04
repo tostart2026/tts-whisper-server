@@ -14,7 +14,7 @@ COPY api_server.py ./
 
 ENV QWEN3_TTS_PORT=8885 \
     QWEN3_TTS_DATA=/app/models \
-    QWEN3_TTS_MODEL=Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice \
+    QWEN3_TTS_MODEL=Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice \
     QWEN3_TTS_DEVICE=auto \
     QWEN3_TTS_LANGUAGE=Auto \
     QWEN3_TTS_FORMAT=mp3 \

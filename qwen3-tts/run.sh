@@ -19,7 +19,7 @@ fi
 CONDA_SH="${CONDA_SH:?conda.sh not found; set CONDA_SH=/path/to/conda.sh}"
 
 # Checkpoint / inference defaults (see api_server.py for all QWEN3_TTS_* vars).
-export QWEN3_TTS_MODEL="${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice}"
+export QWEN3_TTS_MODEL="${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}"
 export QWEN3_TTS_DEVICE="${QWEN3_TTS_DEVICE:-auto}"
 export QWEN3_TTS_DTYPE="${QWEN3_TTS_DTYPE:-}"
 export QWEN3_TTS_ATTN="${QWEN3_TTS_ATTN:-}"

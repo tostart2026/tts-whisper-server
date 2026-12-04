@@ -15,8 +15,9 @@ Notes
 -----
 * Model weights are loaded lazily at startup and cached. They can be downloaded
   ahead of time with download_models.sh.
-* A GPU is strongly recommended. The default model is the 0.6B CustomVoice
-  variant so it fits on 8 GB cards.
+* A GPU is strongly recommended. The default model is the 1.7B CustomVoice
+  variant, which supports instruction control. The 0.6B CustomVoice variant
+  fits on smaller cards but ignores instructions.
 * Non-WAV formats and speed/volume post-processing require ffmpeg on PATH.
 """
 
@@ -65,7 +66,7 @@ DATA_DIR = Path(os.environ.get("QWEN3_TTS_DATA", str(HERE / "models")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 MODEL_NAME = os.environ.get(
-    "QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
+    "QWEN3_TTS_MODEL", "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 )
 DEVICE = os.environ.get("QWEN3_TTS_DEVICE", "auto").strip() or "auto"
 DTYPE = os.environ.get("QWEN3_TTS_DTYPE", "").strip()

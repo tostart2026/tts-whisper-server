@@ -59,6 +59,9 @@ services:
     container_name: tts-whisper-qwen3
     restart: always
     dns: *default-dns
+    environment:
+      QWEN3_TTS_MODEL: ${QWEN3_TTS_MODEL:-Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}
+      QWEN3_TTS_TASK: ${QWEN3_TTS_TASK:-custom_voice}
     devices:
       - nvidia.com/gpu=all
     shm_size: "1gb"
